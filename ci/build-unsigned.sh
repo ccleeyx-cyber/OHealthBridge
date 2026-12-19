@@ -26,7 +26,7 @@ fetch https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-ja
 fetch https://repo.maven.apache.org/maven2/io/github/libxposed/service/102.0.0/service-102.0.0.aar "$DEPS/service.aar" a665e4af4638924047f5d5cb610553e15bc2c0ea2ce64a27afb6dee257ff014c
 fetch https://repo.maven.apache.org/maven2/io/github/libxposed/interface/102.0.0/interface-102.0.0.aar "$DEPS/interface.aar" 4e0b76d6050be1d3dc0d35525180ad7d9b60a47fd8d8fe1d18c2bdc840be9ddb
 
-unzip -oq "$DEPS/dexkit.aar" classes.jar jni -d "$DEPS"
+unzip -oq "$DEPS/dexkit.aar" -d "$DEPS"
 unzip -oq "$DEPS/service.aar" classes.jar -d "$DEPS/service"
 unzip -oq "$DEPS/interface.aar" classes.jar -d "$DEPS/interface"
 DEXKIT="$DEPS/classes.jar"
