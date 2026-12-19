@@ -42,6 +42,8 @@ public class ConfigActivity extends Activity {
     private ScrollView settingsPage;
     private View masterRowRef;
     private EditText clockPackagesInput;
+    private EditText customFluidRulesInput;
+    private EditText customNotificationRulesInput;
     private Miuix.Switch alarmSwitch;
     private boolean alarmEdited;
     private int alarmEditRevision;
@@ -124,7 +126,7 @@ public class ConfigActivity extends Activity {
         sub.setPadding(0, Miuix.dp(this, 6), 0, Miuix.dp(this, 22));
         root.addView(sub);
 
-        final boolean[] vEnabled = {draftValues.getBoolean("enabled", uiPrefs.getBoolean("enabled", true))};
+        final boolean[] vEnabled = {draftValues.getBoolean("enabled", uiPrefs.getBoolean("enabled", false))};
         LinearLayout summary = Miuix.card(this);
         GradientDrawable summaryBackground = new GradientDrawable();
         summaryBackground.setColor(0xFF1C1C1C);
@@ -168,7 +170,11 @@ public class ConfigActivity extends Activity {
         cardFn.setElevation(0);
         root.addView(cardFn);
 
-        final boolean[] vDnd = {draftValues.getBoolean("dnd_sync", uiPrefs.getBoolean("dnd_sync", true))};
+        final boolean[] vDnd = {draftValues.getBoolean("dnd_sync", uiPrefs.getBoolean("dnd_sync", false))};
+        final boolean[] vReminderSync = {draftValues.getBoolean(Config.REMINDER_SYNC_KEY,
+                uiPrefs.getBoolean(Config.REMINDER_SYNC_KEY, false))};
+        final String[] vDndMode = {draftValues.getString(Config.DND_MODE_KEY,
+                uiPrefs.getString(Config.DND_MODE_KEY, "both"))};
         cardFn.addView(homeSwitchRow("◔", "勿扰同步", "手机与手表勿扰状态互相跟随",
                 vDnd[0], new Miuix.SwitchRowListener() {
                     public void onChanged(boolean checked) {
@@ -180,8 +186,8 @@ public class ConfigActivity extends Activity {
 
         View alarmRow = homeSwitchRow("◷", "闹钟同步", "手表提醒，支持关闭和贪睡",
                 savedInstanceState != null
-                        ? savedInstanceState.getBoolean("alarmChecked", uiPrefs.getBoolean("alarm_sync", true))
-                        : uiPrefs.getBoolean("alarm_sync", true), new Miuix.SwitchRowListener() {
+                        ? savedInstanceState.getBoolean("alarmChecked", uiPrefs.getBoolean("alarm_sync", false))
+                        : uiPrefs.getBoolean("alarm_sync", false), new Miuix.SwitchRowListener() {
                     public void onChanged(boolean checked) {
                         alarmEdited = true;
                         alarmEditRevision++;
@@ -190,16 +196,25 @@ public class ConfigActivity extends Activity {
         alarmSwitch = (Miuix.Switch) alarmRow.getTag();
         cardFn.addView(alarmRow);
         Miuix.addDivider(this, cardFn);
+        cardFn.addView(homeSwitchRow("◫", "日历与计时器提醒", "转发 event/reminder 类通知到手表（默认关闭）",
+                vReminderSync[0], new Miuix.SwitchRowListener() {
+                    public void onChanged(boolean checked) {
+                        vReminderSync[0] = checked;
+                        draftValues.putBoolean(Config.REMINDER_SYNC_KEY, checked);
+                    }
+                }));
+        Miuix.addDivider(this, cardFn);
 
         final boolean[] vFocus = {draftValues.getBoolean(Config.FLUID_SYNC_KEY, uiPrefs.getBoolean(Config.FLUID_SYNC_KEY,
-                uiPrefs.getBoolean(Config.AMAP_FLUID_KEY, Config.defaultAmapFluidSync())
+                uiPrefs.getBoolean(Config.AMAP_FLUID_KEY, false)
                         || uiPrefs.getBoolean(Config.FOCUS_FLUID_KEY, false)))};
-        final boolean[] vCamera = {draftValues.getBoolean(Config.CAMERA_KEY, uiPrefs.getBoolean(Config.CAMERA_KEY, true))};
-        final boolean[] vBattery = {draftValues.getBoolean(Config.BATTERY_KEY, uiPrefs.getBoolean(Config.BATTERY_KEY, true))};
-        final boolean[] vMusic = {draftValues.getBoolean(Config.MUSIC_KEY, uiPrefs.getBoolean(Config.MUSIC_KEY, true))};
-        final boolean[] vAudioBridge = {draftValues.getBoolean(Config.AUDIO_BRIDGE_KEY, uiPrefs.getBoolean(Config.AUDIO_BRIDGE_KEY, true))};
-        final boolean[] vAudioPreferPhone = {draftValues.getBoolean(Config.AUDIO_PREFER_PHONE_KEY, uiPrefs.getBoolean(Config.AUDIO_PREFER_PHONE_KEY, true))};
-        final boolean[] vWatchCard = {draftValues.getBoolean(Config.WATCH_CARD_KEY, uiPrefs.getBoolean(Config.WATCH_CARD_KEY, true))};
+        final boolean[] vCamera = {draftValues.getBoolean(Config.CAMERA_KEY, uiPrefs.getBoolean(Config.CAMERA_KEY, false))};
+        final boolean[] vBattery = {draftValues.getBoolean(Config.BATTERY_KEY, uiPrefs.getBoolean(Config.BATTERY_KEY, false))};
+        final boolean[] vMusic = {draftValues.getBoolean(Config.MUSIC_KEY, uiPrefs.getBoolean(Config.MUSIC_KEY, false))};
+        final boolean[] vAudioBridge = {draftValues.getBoolean(Config.AUDIO_BRIDGE_KEY, uiPrefs.getBoolean(Config.AUDIO_BRIDGE_KEY, false))};
+        final boolean[] vAudioPreferPhone = {draftValues.getBoolean(Config.AUDIO_PREFER_PHONE_KEY, uiPrefs.getBoolean(Config.AUDIO_PREFER_PHONE_KEY, false))};
+        final boolean[] vWatchCard = {draftValues.getBoolean(Config.WATCH_CARD_KEY, uiPrefs.getBoolean(Config.WATCH_CARD_KEY, false))};
+        final boolean[] vWatchAlerts = {draftValues.getBoolean(Config.WATCH_ALERTS_KEY, uiPrefs.getBoolean(Config.WATCH_ALERTS_KEY, false))};
         final boolean[] vHourlyCharts = {draftValues.getBoolean(Config.HOURLY_CHARTS_KEY,
                 uiPrefs.getBoolean(Config.HOURLY_CHARTS_KEY, false))};
         final boolean[] vAutoSnore = {draftValues.getBoolean(Config.AUTO_SNORE_KEY,
@@ -267,6 +282,14 @@ public class ConfigActivity extends Activity {
                     public void onChanged(boolean checked) {
                         vWatchCard[0] = checked;
                         draftValues.putBoolean(Config.WATCH_CARD_KEY, checked);
+                    }
+                }));
+        Miuix.addDivider(this, cardFn);
+        cardFn.addView(homeSwitchRow("!", "手表状态提醒", "手表低电量或蓝牙断开时在手机上提醒",
+                vWatchAlerts[0], new Miuix.SwitchRowListener() {
+                    public void onChanged(boolean checked) {
+                        vWatchAlerts[0] = checked;
+                        draftValues.putBoolean(Config.WATCH_ALERTS_KEY, checked);
                     }
                 }));
         Miuix.addDivider(this, cardFn);
@@ -354,7 +377,7 @@ public class ConfigActivity extends Activity {
         LinearLayout cardAlarm = Miuix.card(this);
         settingsRoot.addView(cardAlarm);
 
-        final boolean[] vAny = {draftValues.getBoolean("any_package", uiPrefs.getBoolean("any_package", true))};
+        final boolean[] vAny = {draftValues.getBoolean("any_package", uiPrefs.getBoolean("any_package", false))};
         cardAlarm.addView(Miuix.switchRow(this, "按通知类别识别", "识别所有应用的闹钟通知，兼容性最好",
                 vAny[0], new Miuix.SwitchRowListener() {
                     public void onChanged(boolean checked) {
@@ -386,12 +409,71 @@ public class ConfigActivity extends Activity {
         pkgRow.addView(editPkgs);
         cardAlarm.addView(pkgRow);
 
+        /* ---------- 自定义规则 ---------- */
+        settingsRoot.addView(Miuix.sectionTitle(this, "自定义流体云和通知"));
+        LinearLayout cardRules = Miuix.card(this);
+        settingsRoot.addView(cardRules);
+        cardRules.addView(Miuix.noteRow(this, "每行格式：包名|标题关键词|正文关键词|模式|隐私策略\n包名可用 *；关键词留空表示不限；模式填写 common 或 auto；隐私策略建议 mask。\n默认不转发，规则按顺序匹配；模块不会记录原始通知全文。"));
+        TextView fluidRuleLabel = label("自定义流体云规则", 14, Miuix.textMain(this), true);
+        fluidRuleLabel.setPadding(Miuix.dp(this, 16), Miuix.dp(this, 8), Miuix.dp(this, 16), Miuix.dp(this, 4));
+        cardRules.addView(fluidRuleLabel);
+        String savedFluidRules = savedInstanceState != null ? savedInstanceState.getString("customFluidRules", uiPrefs.getString(Config.CUSTOM_FLUID_RULES_KEY, "")) : uiPrefs.getString(Config.CUSTOM_FLUID_RULES_KEY, "");
+        customFluidRulesInput = Miuix.edit(this, savedFluidRules);
+        customFluidRulesInput.setHint("com.example.app|订单||common|mask");
+        customFluidRulesInput.setMinLines(4);
+        customFluidRulesInput.setGravity(Gravity.TOP | Gravity.LEFT);
+        LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Miuix.dp(this, 128));
+        ruleParams.setMargins(Miuix.dp(this, 16), 0, Miuix.dp(this, 16), Miuix.dp(this, 8));
+        cardRules.addView(customFluidRulesInput, ruleParams);
+        TextView notificationRuleLabel = label("自定义普通通知规则", 14, Miuix.textMain(this), true);
+        notificationRuleLabel.setPadding(Miuix.dp(this, 16), Miuix.dp(this, 8), Miuix.dp(this, 16), Miuix.dp(this, 4));
+        cardRules.addView(notificationRuleLabel);
+        String savedNotificationRules = savedInstanceState != null ? savedInstanceState.getString("customNotificationRules", uiPrefs.getString(Config.CUSTOM_NOTIFICATION_RULES_KEY, "")) : uiPrefs.getString(Config.CUSTOM_NOTIFICATION_RULES_KEY, "");
+        customNotificationRulesInput = Miuix.edit(this, savedNotificationRules);
+        customNotificationRulesInput.setHint("com.example.app|验证码||auto|mask");
+        customNotificationRulesInput.setMinLines(4);
+        customNotificationRulesInput.setGravity(Gravity.TOP | Gravity.LEFT);
+        cardRules.addView(customNotificationRulesInput, ruleParams);
+
         /* ---------- 勿扰权限 ---------- */
         settingsRoot.addView(Miuix.sectionTitle(this, "勿扰权限"));
         LinearLayout cardPerm = Miuix.card(this);
         settingsRoot.addView(cardPerm);
 
-        final boolean[] vRoot = {draftValues.getBoolean("root_fallback", uiPrefs.getBoolean("root_fallback", true))};
+        final LinearLayout dndModeRow = Miuix.row(this);
+        dndModeRow.setMinimumHeight(Miuix.dp(this, 64));
+        LinearLayout dndModeTexts = new LinearLayout(this);
+        dndModeTexts.setOrientation(LinearLayout.VERTICAL);
+        TextView dndModeTitle = label("勿扰同步方向", 15, Miuix.textMain(this), true);
+        final TextView dndModeValue = label("", 12, Miuix.textSub(this), false);
+        dndModeTexts.addView(dndModeTitle);
+        dndModeTexts.addView(dndModeValue);
+        dndModeRow.addView(dndModeTexts, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        final Runnable refreshDndMode = new Runnable() {
+            @Override public void run() {
+                if ("phone_to_watch".equals(vDndMode[0])) {
+                    dndModeValue.setText("手机 → 手表");
+                } else if ("watch_to_phone".equals(vDndMode[0])) {
+                    dndModeValue.setText("手表 → 手机");
+                } else {
+                    dndModeValue.setText("双向同步（点击切换）");
+                }
+            }
+        };
+        refreshDndMode.run();
+        dndModeRow.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if ("both".equals(vDndMode[0])) vDndMode[0] = "phone_to_watch";
+                else if ("phone_to_watch".equals(vDndMode[0])) vDndMode[0] = "watch_to_phone";
+                else vDndMode[0] = "both";
+                draftValues.putString(Config.DND_MODE_KEY, vDndMode[0]);
+                refreshDndMode.run();
+            }
+        });
+        cardPerm.addView(dndModeRow);
+
+        final boolean[] vRoot = {draftValues.getBoolean("root_fallback", uiPrefs.getBoolean("root_fallback", false))};
         cardPerm.addView(Miuix.switchRow(this, "Root 兜底",
                 "未获授权时通过 Root 命令写入勿扰状态",
                 vRoot[0], new Miuix.SwitchRowListener() {
@@ -420,12 +502,8 @@ public class ConfigActivity extends Activity {
         cardStat.addView(status);
 
         Button btnDiag = Miuix.button(this, "运行状态");
-        LinearLayout diagWrap = new LinearLayout(this);
-        diagWrap.setPadding(Miuix.dp(this, 16), Miuix.dp(this, 4),
-                Miuix.dp(this, 16), Miuix.dp(this, 12));
-        diagWrap.addView(btnDiag, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        cardStat.addView(diagWrap);
+        Button btnPreflight = Miuix.button(this, "兼容性预检");
+        cardStat.addView(Miuix.buttonPair(this, btnDiag, btnPreflight));
 
         /* ---------- 维护 ---------- */
         settingsRoot.addView(Miuix.sectionTitle(this, "维护"));
@@ -440,12 +518,22 @@ public class ConfigActivity extends Activity {
         cardTool.addView(Miuix.buttonPair(this, btnLsp, btnLogs));
 
         Button btnDb = Miuix.button(this, "查询作用域数据库");
+        Button btnBackup = Miuix.button(this, "备份配置");
+        Button btnRestore = Miuix.button(this, "恢复配置");
+        Button btnEmergency = Miuix.button(this, "紧急关闭全部功能");
         LinearLayout dbWrap = new LinearLayout(this);
         dbWrap.setPadding(Miuix.dp(this, 16), Miuix.dp(this, 4),
                 Miuix.dp(this, 16), Miuix.dp(this, 12));
         dbWrap.addView(btnDb, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         cardTool.addView(dbWrap);
+        cardTool.addView(Miuix.buttonPair(this, btnBackup, btnRestore));
+        LinearLayout emergencyWrap = new LinearLayout(this);
+        emergencyWrap.setPadding(Miuix.dp(this, 16), Miuix.dp(this, 4),
+                Miuix.dp(this, 16), Miuix.dp(this, 12));
+        emergencyWrap.addView(btnEmergency, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        cardTool.addView(emergencyWrap);
 
         /* ---------- 事件 ---------- */
         btnGrant.setOnClickListener(new View.OnClickListener() {
@@ -467,6 +555,21 @@ public class ConfigActivity extends Activity {
             @Override
             public void onClick(View v) {
                 showDiag();
+            }
+        });
+
+        btnPreflight.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                post("正在进行兼容性预检 …");
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        final String result = CompatibilityProbe.run(ConfigActivity.this);
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() { status.setText(result); }
+                        });
+                    }
+                }).start();
             }
         });
 
@@ -499,13 +602,46 @@ public class ConfigActivity extends Activity {
             }
         });
 
+        btnBackup.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                runAsync("set -e; if [ -f '" + HEALTH_CFG_XML + "' ]; then cp -p '"
+                        + HEALTH_CFG_XML + "' '" + HEALTH_CFG_XML + ".bak'; fi; if [ -f '"
+                        + Config.ALARM_SYNC_FILE + "' ]; then cp -p '" + Config.ALARM_SYNC_FILE
+                        + "' '" + Config.ALARM_SYNC_FILE + ".bak'; fi",
+                        "已备份目标侧配置");
+            }
+        });
+
+        btnRestore.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                runAsync("set -e; [ -f '" + HEALTH_CFG_XML + ".bak' ] && cp -p '"
+                        + HEALTH_CFG_XML + ".bak' '" + HEALTH_CFG_XML + "'; if [ -f '"
+                        + Config.ALARM_SYNC_FILE + ".bak' ]; then cp -p '" + Config.ALARM_SYNC_FILE
+                        + ".bak' '" + Config.ALARM_SYNC_FILE + "'; fi; am force-stop " + HEALTH_PKG,
+                        "已恢复配置，正在重启 OPPO 健康");
+            }
+        });
+
+        btnEmergency.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                runAsync("set -e; mkdir -p /data/data/" + HEALTH_PKG + "/shared_prefs; "
+                        + "cat > '" + HEALTH_CFG_XML + "' <<'OHEOF'\n"
+                        + "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"
+                        + "<boolean name=\"enabled\" value=\"false\" /></map>\nOHEOF\n"
+                        + "chown $(stat -c %u:%g /data/data/" + HEALTH_PKG + ") '" + HEALTH_CFG_XML
+                        + "'; chmod 660 '" + HEALTH_CFG_XML + "'; am force-stop " + HEALTH_PKG,
+                        "已关闭模块总开关，请重启 OPPO 健康");
+            }
+        });
+
         save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                saveConfigToHealth(vEnabled[0], vDnd[0], alarmSwitch.isChecked(),
-                        vAny[0], vRoot[0], editPkgs.getText().toString().trim(), vFocus[0],
+                saveConfigToHealth(vEnabled[0], vDnd[0], vDndMode[0], alarmSwitch.isChecked(),
+                        vReminderSync[0], vAny[0], vRoot[0], editPkgs.getText().toString().trim(), vFocus[0],
                         vCamera[0], vBattery[0], vMusic[0], vAudioBridge[0], vAudioPreferPhone[0],
-                        vWatchCard[0], vHourlyCharts[0], vAutoSnore[0]);
+                        vWatchCard[0], vWatchAlerts[0], vHourlyCharts[0], vAutoSnore[0],
+                        customFluidRulesInput.getText().toString(), customNotificationRulesInput.getText().toString());
             }
         });
         if (savedInstanceState != null && savedInstanceState.getBoolean("settingsPage", false)) {
@@ -577,6 +713,8 @@ public class ConfigActivity extends Activity {
         outState.putBoolean("alarmEdited", alarmEdited);
         outState.putInt("alarmEditRevision", alarmEditRevision);
         outState.putString("clockPackages", clockPackagesInput.getText().toString());
+        outState.putString("customFluidRules", customFluidRulesInput.getText().toString());
+        outState.putString("customNotificationRules", customNotificationRulesInput.getText().toString());
     }
 
     /* ---------------- 配置: root 写入目标 App prefs ---------------- */
@@ -608,11 +746,13 @@ public class ConfigActivity extends Activity {
         }).start();
     }
 
-    private void saveConfigToHealth(boolean enabled, boolean dnd, boolean alarm,
+    private void saveConfigToHealth(boolean enabled, boolean dnd, String dndMode, boolean alarm,
+                                    boolean reminderSync,
                                     boolean anyPkg, boolean root, String pkgs, boolean fluidSync,
                                     boolean camera, boolean battery, boolean music,
                                     boolean audioBridge, boolean audioPreferPhone,
-                                    boolean watchCard, boolean hourlyCharts, boolean autoSnore) {
+                                    boolean watchCard, boolean watchAlerts, boolean hourlyCharts, boolean autoSnore,
+                                    String customFluidRules, String customNotificationRules) {
         boolean updateAlarm = alarmEdited;
         int revision = ++alarmEditRevision;
         // 目标 prefs XML（SharedPreferences 格式）
@@ -620,7 +760,10 @@ public class ConfigActivity extends Activity {
         x.append("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n");
         x.append("    <boolean name=\"enabled\" value=\"").append(enabled).append("\" />\n");
         x.append("    <boolean name=\"dnd_sync\" value=\"").append(dnd).append("\" />\n");
+        x.append("    <string name=\"").append(Config.DND_MODE_KEY).append("\">")
+                .append(dndMode).append("</string>\n");
         x.append("    <boolean name=\"alarm_sync\" value=\"").append(alarm).append("\" />\n");
+        x.append("    <boolean name=\"").append(Config.REMINDER_SYNC_KEY).append("\" value=\"").append(reminderSync).append("\" />\n");
         x.append("    <boolean name=\"").append(Config.FLUID_SYNC_KEY).append("\" value=\"").append(fluidSync).append("\" />\n");
         x.append("    <boolean name=\"").append(Config.AMAP_FLUID_KEY).append("\" value=\"").append(fluidSync).append("\" />\n");
         x.append("    <boolean name=\"").append(Config.FOCUS_FLUID_KEY).append("\" value=\"").append(fluidSync).append("\" />\n");
@@ -631,12 +774,17 @@ public class ConfigActivity extends Activity {
         x.append("    <boolean name=\"").append(Config.AUDIO_BRIDGE_KEY).append("\" value=\"").append(audioBridge).append("\" />\n");
         x.append("    <boolean name=\"").append(Config.AUDIO_PREFER_PHONE_KEY).append("\" value=\"").append(audioBridge && audioPreferPhone).append("\" />\n");
         x.append("    <boolean name=\"").append(Config.WATCH_CARD_KEY).append("\" value=\"").append(watchCard).append("\" />\n");
+        x.append("    <boolean name=\"").append(Config.WATCH_ALERTS_KEY).append("\" value=\"").append(watchAlerts).append("\" />\n");
         x.append("    <boolean name=\"").append(Config.HOURLY_CHARTS_KEY).append("\" value=\"").append(hourlyCharts).append("\" />\n");
         x.append("    <boolean name=\"").append(Config.AUTO_SNORE_KEY).append("\" value=\"").append(autoSnore).append("\" />\n");
         x.append("    <boolean name=\"any_package\" value=\"").append(anyPkg).append("\" />\n");
         x.append("    <boolean name=\"root_fallback\" value=\"").append(root).append("\" />\n");
         x.append("    <string name=\"brand_mode\">auto</string>\n");
-        x.append("    <string name=\"clock_pkgs\">").append(pkgs.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")).append("</string>\n");
+        x.append("    <string name=\"").append(Config.CUSTOM_FLUID_RULES_KEY).append("\">")
+                .append(xmlEscape(customFluidRules)).append("</string>\n");
+        x.append("    <string name=\"").append(Config.CUSTOM_NOTIFICATION_RULES_KEY).append("\">")
+                .append(xmlEscape(customNotificationRules)).append("</string>\n");
+        x.append("    <string name=\"clock_pkgs\">").append(xmlEscape(pkgs)).append("</string>\n");
         x.append("</map>\n");
         final String xml = x.toString();
 
@@ -645,8 +793,8 @@ public class ConfigActivity extends Activity {
             @Override
             public void run() {
                 String generation = uiPrefs.getString("battery_generation", "0");
-                if (uiPrefs.getBoolean(Config.BATTERY_KEY, true) != battery
-                        || uiPrefs.getBoolean("enabled", true) != enabled) {
+                if (uiPrefs.getBoolean(Config.BATTERY_KEY, false) != battery
+                        || uiPrefs.getBoolean("enabled", false) != enabled) {
                     generation = java.util.UUID.randomUUID().toString();
                 }
                 String savedXml = xml.replace("BATTERY_GENERATION", generation);
@@ -679,6 +827,8 @@ public class ConfigActivity extends Activity {
                 String script =
                         "set -e\n"
                                 + "mkdir -p /data/data/" + HEALTH_PKG + "/shared_prefs\n"
+                        + "if [ -f '" + HEALTH_CFG_XML + "' ]; then cp -p '" + HEALTH_CFG_XML
+                        + "' '" + HEALTH_CFG_XML + ".bak'; fi\n"
                                 + "pending=$(mktemp '" + HEALTH_CFG_XML + ".XXXXXX')\n"
                                 + "trap 'rm -f \"$pending\"' EXIT\n"
                                 + "cat > \"$pending\" << 'OHEOF'\n"
@@ -696,6 +846,8 @@ public class ConfigActivity extends Activity {
                 if (updateAlarm) {
                     String target = Config.ALARM_SYNC_FILE;
                     r = SuShell.exec("set -e\n"
+                            + "if [ -f '" + target + "' ]; then cp -p '" + target + "' '"
+                            + target + ".bak'; fi\n"
                             + "pending=$(mktemp '" + target + ".XXXXXX')\n"
                             + "trap 'rm -f \"$pending\"' EXIT\n"
                             + "printf '%s' '" + (alarm ? "1" : "0") + "' > \"$pending\"\n"
@@ -723,12 +875,12 @@ public class ConfigActivity extends Activity {
                 boolean audioBridgeEnabled = enabled && audioBridge;
                 boolean effectiveAudioPreferPhone = enabled && audioBridge && audioPreferPhone;
                 boolean watchCardEnabled = enabled && watchCard;
-                boolean cameraChanged = cameraPrefs.getBoolean("enabled", true) != cameraEnabled;
-                boolean fluidChanged = cameraPrefs.getBoolean("fluid_enabled", true) != fluidEnabled;
+                boolean cameraChanged = cameraPrefs.getBoolean("enabled", false) != cameraEnabled;
+                boolean fluidChanged = cameraPrefs.getBoolean("fluid_enabled", false) != fluidEnabled;
                 boolean audioChanged = !cameraPrefs.contains("audio_prefer_phone_enabled")
-                        || cameraPrefs.getBoolean("audio_bridge_enabled", true) != audioBridgeEnabled
-                        || cameraPrefs.getBoolean("audio_prefer_phone_enabled", true) != effectiveAudioPreferPhone;
-                boolean watchCardChanged = cameraPrefs.getBoolean("watch_card_enabled", true) != watchCardEnabled;
+                        || cameraPrefs.getBoolean("audio_bridge_enabled", false) != audioBridgeEnabled
+                        || cameraPrefs.getBoolean("audio_prefer_phone_enabled", false) != effectiveAudioPreferPhone;
+                boolean watchCardChanged = cameraPrefs.getBoolean("watch_card_enabled", false) != watchCardEnabled;
 
                 // 首选 Xposed 远端 SharedPreferences：hooked 进程只读该分组，不需要 Provider、不依赖 root，
                 // 也避开了自定义 authority 在目标进程解析不到（Unknown authority）的问题。
@@ -767,6 +919,8 @@ public class ConfigActivity extends Activity {
                 camEditor.apply();
 
                 uiPrefs.edit().putBoolean("enabled", enabled).putBoolean("dnd_sync", dnd)
+                        .putBoolean(Config.REMINDER_SYNC_KEY, reminderSync)
+                        .putString(Config.DND_MODE_KEY, dndMode)
                         .putBoolean(Config.FLUID_SYNC_KEY, fluidSync)
                         .putBoolean(Config.AMAP_FLUID_KEY, fluidSync)
                         .putBoolean(Config.FOCUS_FLUID_KEY, fluidSync)
@@ -777,8 +931,11 @@ public class ConfigActivity extends Activity {
                         .putBoolean(Config.AUDIO_BRIDGE_KEY, audioBridge)
                         .putBoolean(Config.AUDIO_PREFER_PHONE_KEY, audioPreferPhone)
                         .putBoolean(Config.WATCH_CARD_KEY, watchCard)
+                        .putBoolean(Config.WATCH_ALERTS_KEY, watchAlerts)
                         .putBoolean(Config.HOURLY_CHARTS_KEY, hourlyCharts)
                         .putBoolean(Config.AUTO_SNORE_KEY, autoSnore)
+                        .putString(Config.CUSTOM_FLUID_RULES_KEY, customFluidRules)
+                        .putString(Config.CUSTOM_NOTIFICATION_RULES_KEY, customNotificationRules)
                         .putBoolean("any_package", anyPkg).putBoolean("root_fallback", root)
                         .putString("clock_pkgs", pkgs).apply();
                 clearModuleCache();
@@ -786,11 +943,18 @@ public class ConfigActivity extends Activity {
                         ? "配置已保存并清除缓存，请到系统设置中重启相关应用及 OPPO 健康后生效"
                         : "配置已保存并清除缓存，请到系统设置中重启 OPPO 健康后生效";
                 if (!remoteWritten) {
-                    msg += "\n注意：远端设置不可用，跨进程功能将按默认（启用）运行";
+                    msg += "\n注意：远端设置不可用，跨进程功能已暂停，需修复配置通道后再启用";
                 }
                 post(msg);
             }
         });
+    }
+
+    private static String xmlEscape(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace("\"", "&quot;")
+                .replace("'", "&apos;");
     }
 
     /* ---------------- 诊断: root 回读目标侧 ---------------- */

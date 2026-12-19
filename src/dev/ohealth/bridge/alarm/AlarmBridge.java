@@ -56,6 +56,8 @@ public final class AlarmBridge {
             try {
                 StatusBarNotification sbn = (StatusBarNotification) sbnObj;
                 Notification n = sbn.getNotification();
+                ReminderBridge.onPosted(context, sbn);
+                CustomNotificationBridge.onPosted(context, sbn);
                 String verdict = classify(sbn, n);
                 String key = sbn.getKey();
                 recordFingerprint(sbn, n, verdict);
@@ -163,6 +165,8 @@ public final class AlarmBridge {
         synchronized (AlarmBridge.class) {
             try {
                 StatusBarNotification sbn = (StatusBarNotification) sbnObj;
+                ReminderBridge.onRemoved(sContext, sbn);
+                CustomNotificationBridge.onRemoved(sbn);
                 String key = sbn == null ? "null" : sbn.getKey();
                 boolean isFiring = sbn != null
                         && TextUtils.equals(sbn.getPackageName(), sClockPkg)

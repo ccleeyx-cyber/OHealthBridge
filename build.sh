@@ -4,11 +4,15 @@
 set -e
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+command -v cygpath >/dev/null 2>&1 || {
+    echo "This build.sh requires Windows Git Bash (cygpath) as documented; use build.ps1 on Windows." >&2
+    exit 1
+}
 SDK="$(cygpath -u "${ANDROID_HOME:-$ROOT/../analysis/tools/android-sdk}")"
 BT="$SDK/build-tools/36.0.0"
 AJAR="$SDK/platforms/android-34/android.jar"
 BUILD="$ROOT/build"
-OUT_APK="$ROOT/OHealthBridge-v2.96.27.apk"
+OUT_APK="$ROOT/OHealthBridge-v2.97.0.apk"
 KOTLIN_LIB="${KOTLIN_LIB:-}"
 if [ -z "$KOTLIN_LIB" ]; then
     PROFILE_DIR="$(cygpath -u "$USERPROFILE" 2>/dev/null || echo "$USERPROFILE")"
@@ -42,16 +46,42 @@ apk_cert_digest() {
 }
 resolve_release_digest() {
     local reference="${OHEALTH_RELEASE_APK:-}" pinned="${OHEALTH_RELEASE_CERT_SHA256:-}"
-    local urls digest badging tmp=""
+    local digest
     if [ -n "$pinned" ]; then
         pinned="$(normalize_digest "$pinned")"
         [[ "$pinned" =~ ^[0-9a-f]{64}$ ]] || fail "Invalid trusted Release certificate fingerprint."
     fi
-    if [ -z "$reference" ] && [ -z "$pinned" ]; then
-        echo "== signing: resolve latest official GitHub Release ==" >&2
-        command -v powershell.exe >/dev/null || fail "Provide a trusted OHEALTH_RELEASE_APK or OHEALTH_RELEASE_CERT_SHA256."
-        urls="$(powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference="Stop"; $r=Invoke-RestMethod -Uri "https://api.github.com/repos/18wake/OHealthBridge/releases/latest"; $r.assets | Where-Object { $_.name -like "*.apk" } | ForEach-Object { $_.browser_download_url }' | tr -d '\r')" || fail "Cannot query official Release; ask the maintainer for a trusted reference APK or fingerprint."
-        [ -n "$urls" ] && [[ "$urls" != *
+    if [ -n "$reference" ]; then
+        [ -f "$reference" ] || fail "Trusted Release APK not found: $reference"
+        apk_cert_digest "$reference"
+        return 0
+    fi
+    if [ -n "$pinned" ]; then
+        pinned="$(normalize_digest "$pinned")"
+        [[ "$pinned" =~ ^[0-9a-f]{64}$ ]] || fail "Invalid trusted Release certificate fingerprint."
+        printf '%s\n' "$pinned"
+        return 0
+    fi
+    fail "Provide OHEALTH_RELEASE_APK or OHEALTH_RELEASE_CERT_SHA256; automatic unsigned fallback is disabled."
+}
+
+resolve_signing_key() {
+    KS="$OHEALTH_KEYSTORE"
+    KS_ALIAS="$OHEALTH_KEY_ALIAS"
+    local store_pass="$OHEALTH_KS_PASS"
+    local key_pass="$OHEALTH_KEY_PASS"
+    [ -n "$key_pass" ] || key_pass="$store_pass"
+    [ -n "$KS" ] && [ -f "$KS" ] || fail "Set OHEALTH_KEYSTORE to an existing signing keystore."
+    [ -n "$KS_ALIAS" ] || fail "Set OHEALTH_KEY_ALIAS."
+    [ -n "$store_pass" ] || fail "Set OHEALTH_KS_PASS through a local secret configuration."
+    local report digest
+    report="$(keytool -list -v -keystore "$KS" -alias "$KS_ALIAS" -storepass "$store_pass" -keypass "$key_pass" 2>/dev/null)" || fail "Cannot unlock signing keystore or alias."
+    digest="$(printf '%s' "$report" | awk -F': ' '/SHA256:/ {print $2; exit}')"
+    digest="$(normalize_digest "$digest")"
+    [ "$digest" = "$RELEASE_CERT" ] || fail "Signing keystore certificate differs from trusted Release."
+    export OHB_STORE_PASS="$store_pass"
+    export OHB_KEY_PASS="$key_pass"
+}
 [ -f "$AJAR" ]   || { echo "missing android.jar: $AJAR"; exit 1; }
 [ -f "$AAPT" ]   || { echo "missing aapt: $AAPT"; exit 1; }
 [ -f "$BT/lib/d8.jar" ] || { echo "missing d8.jar"; exit 1; }
@@ -66,9 +96,9 @@ mkdir -p "$BUILD/obj" "$BUILD/apistub" "$BUILD/dex" "$BUILD/unsigned" "$BUILD/me
 
 DEPS="$BUILD/music-deps"
 mkdir -p "$DEPS"
-curl -fsSL 'https://repo.maven.apache.org/maven2/org/luckypray/dexkit/2.0.2/dexkit-2.0.2.aar' -o "$DEPS/dexkit.aar"
+curl -fsSL 'https://repo.maven.apache.org/maven2/org/luckypray/dexkit/2.3.1/dexkit-2.3.1.aar' -o "$DEPS/dexkit.aar"
 curl -fsSL 'https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-java/23.5.26/flatbuffers-java-23.5.26.jar' -o "$DEPS/flatbuffers.jar"
-echo "430140012bd24a5747dc419485aae01e7e00fa9d18b37343058c0f643e762715  $DEPS/dexkit.aar" | sha256sum -c -
+echo "DA4448017A2A66DD299DA2A300DB05987E253AA6E865AD7A7879A7A48906B373  $DEPS/dexkit.aar" | sha256sum -c -
 echo "8d10cac2ea9878896077ba437d76fdb1b9a07f55a863c560bb8a024b04103f8b  $DEPS/flatbuffers.jar" | sha256sum -c -
 (cd "$DEPS" && unzip -oq dexkit.aar)
 DEXKIT="$DEPS/classes.jar"

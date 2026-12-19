@@ -210,6 +210,10 @@ public final class DndSync {
     /** 手机 → 手表 直接下发。 */
     public static void syncPhoneToWatch(String source) {
         long now = System.currentTimeMillis();
+        if ("watch_to_phone".equals(dev.ohealth.bridge.Config.get().dndMode)) {
+            Diag.record("dnd_sync_ignored", "source=" + source + " reason=one_way_watch_to_phone @" + now);
+            return;
+        }
         if (!sReady) {
             Diag.record("dnd_sync_ignored", "source=" + source + " reason=not_ready @" + now);
             return;
@@ -282,6 +286,10 @@ public final class DndSync {
      */
     public static void onWatchState(boolean enable, int time, boolean syncOpen) {
         long now = System.currentTimeMillis();
+        if ("phone_to_watch".equals(dev.ohealth.bridge.Config.get().dndMode)) {
+            Diag.record("dnd_sync_ignored", "source=WATCH reason=one_way_phone_to_watch @" + now);
+            return;
+        }
         int watchState = enable ? 1 : 0;
         Diag.record("watch_dnd_event", "enable=" + enable + " statusChangedTime=" + time
                 + " supportLinkage=" + (syncOpen ? 1 : 0) + " @" + now);

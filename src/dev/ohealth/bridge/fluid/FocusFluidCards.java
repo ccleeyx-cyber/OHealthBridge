@@ -24,6 +24,7 @@ import java.util.Set;
 
 import dev.ohealth.bridge.Config;
 import dev.ohealth.bridge.Xp;
+import dev.ohealth.bridge.util.CustomRuleSet;
 import dev.ohealth.bridge.util.Diag;
 
 /** 管理扩展流体云卡片，支持小米超级岛双通道分拣与去重。 */
@@ -80,13 +81,14 @@ final class FocusFluidCards {
             cl = FocusFluidCards.class.getClassLoader();
         }
         String pkg = sbn.getPackageName();
-        if (!isTrackedPackage(cl, pkg)) {
+        CustomRuleSet.Rule customRule = CustomFluidRules.match(sbn);
+        if (!isTrackedPackage(cl, pkg) && customRule == null) {
             return false;
         }
         Notification n = sbn.getNotification();
         boolean hasFocus = n != null && (hasFocusParam(n.extras)
                 || (VOICE_ASSIST_PROXY.equals(pkg) && HyperOsFocusParser.hasAnyFocusRv(n.extras)));
-        if (!hasFocus) {
+        if (!hasFocus && customRule == null) {
             withdraw(prefs(context), cardId(sbn.getKey()));
             return false;
         }
@@ -118,7 +120,7 @@ final class FocusFluidCards {
         boolean voiceAssist = VOICE_ASSIST_PROXY.equals(pkg);
         boolean proxy = PROXY.equals(pkg) || voiceAssist;
         boolean directlyWhitelisted = !proxy && supports(cl, pkg);
-        if (!proxy && !directlyWhitelisted) {
+        if (!proxy && !directlyWhitelisted && customRule == null) {
             return false;
         }
         if (voiceAssist && isTransientVoiceAssistState(n.extras)) {
@@ -134,13 +136,19 @@ final class FocusFluidCards {
         String[] body = FluidNotificationContent.text(n, focus);
         String title = body[0].isEmpty() ? pkg : body[0];
         String text = body[1];
+        if (customRule != null) {
+            title = CustomRuleSet.mask(title, customRule.privacy);
+            text = CustomRuleSet.mask(text, customRule.privacy);
+        }
         if (title.isEmpty() && text.isEmpty()) {
             withdraw(prefs, id);
             return false;
         }
 
         String target;
-        if (directlyWhitelisted) {
+        if (customRule != null) {
+            target = pkg;
+        } else if (directlyWhitelisted) {
             target = pkg;
         } else if (voiceAssist) {
             if (!isVoiceAssistPickup(title, text, focus)) {
@@ -176,7 +184,9 @@ final class FocusFluidCards {
             return true;
         }
         final byte[] icon = appIcon(context, target.indexOf(':') < 0 ? target : pkg);
-        FluidTemplateSpec spec = FluidTemplateRouter.route(target, title, text, icon, picture, focus,
+        FluidTemplateSpec spec = customRule != null && "common".equals(customRule.mode)
+                ? FluidTemplateRouter.customCommon(target, title, text, icon)
+                : FluidTemplateRouter.route(target, title, text, icon, picture, focus,
                 previous == null ? null : previous.pickupAssets);
         if (spec == null) {
             withdraw(prefs, id);

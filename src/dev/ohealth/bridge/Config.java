@@ -11,10 +11,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import dev.ohealth.bridge.util.Diag;
+
 /**
  * 模块配置(API 101/102: 模块无自有 Context)。
  * UI 通过 root 把配置写到目标 App 私有 prefs 文件 ohealth_bridge_cfg.xml,
- * hook 侧(同 uid)用 java.io 直读; 读不到时全部走默认值(全开)。
+ * hook 侧(同 uid)用 java.io 直读; 读不到时安全关闭，等待 UI 写入配置。
  */
 public class Config {
 
@@ -32,24 +34,35 @@ public class Config {
     public static final String FLUID_SYNC_KEY = "fluid_sync";
     public static final String CAMERA_KEY = "camera_sync";
     public static final String BATTERY_KEY = "battery_reminder";
+    public static final String REMINDER_SYNC_KEY = "reminder_sync";
+    public static final String CUSTOM_FLUID_RULES_KEY = "custom_fluid_rules";
+    public static final String CUSTOM_NOTIFICATION_RULES_KEY = "custom_notification_rules";
     public static final String MUSIC_KEY = "music_control";
     public static final String AUDIO_BRIDGE_KEY = "audio_bridge";
     public static final String AUDIO_PREFER_PHONE_KEY = "audio_prefer_phone";
     public static final String WATCH_CARD_KEY = "watch_card";
+    public static final String WATCH_ALERTS_KEY = "watch_alerts";
     public static final String HOURLY_CHARTS_KEY = "hourly_charts";
     public static final String AUTO_SNORE_KEY = "auto_snore_on_sleep";
+    public static final String DND_MODE_KEY = "dnd_mode";
 
     public final boolean enabled;
     public final boolean dndSync;
+    /** both, phone_to_watch, or watch_to_phone */
+    public final String dndMode;
     public final boolean alarmSync;
     public final boolean fluidSync;
     public final boolean cameraSync;
     public final boolean batteryReminder;
+    public final boolean reminderSync;
+    public final String customFluidRules;
+    public final String customNotificationRules;
     public final String batteryGeneration;
     public final boolean musicControl;
     public final boolean audioBridge;
     public final boolean audioPreferPhone;
     public final boolean watchCard;
+    public final boolean watchAlerts;
     /** 仅放行图表 UI 调用点的分时图，默认关闭 */
     public final boolean hourlyCharts;
     /** 手表开启睡眠模式后自动启动手机鼾声监测，默认关闭 */
@@ -68,24 +81,32 @@ public class Config {
     public final String brandMode;
 
     private static volatile Config instance;
+    private static volatile boolean configKnown;
+    private static volatile String configSource = "unread";
 
-    private Config(boolean enabled, boolean dnd, boolean alarm, boolean anyPkg, boolean root,
+    private Config(boolean enabled, boolean dnd, String dndMode, boolean alarm, boolean anyPkg, boolean root,
                    boolean strict, boolean dndAllProc, String mode, java.util.List<String> pkgs,
                    boolean fluidSync, boolean cameraSync,
-                   boolean batteryReminder, boolean musicControl, String batteryGeneration,
-                   boolean audioBridge, boolean audioPreferPhone, boolean watchCard,
+                   boolean batteryReminder, boolean reminderSync, String customFluidRules,
+                   String customNotificationRules, boolean musicControl, String batteryGeneration,
+                   boolean audioBridge, boolean audioPreferPhone, boolean watchCard, boolean watchAlerts,
                    boolean hourlyCharts, boolean autoSnoreOnSleep) {
         this.enabled = enabled;
         this.dndSync = dnd;
+        this.dndMode = dndMode;
         this.alarmSync = alarm;
         this.fluidSync = fluidSync;
         this.cameraSync = cameraSync;
         this.batteryReminder = batteryReminder;
+        this.reminderSync = reminderSync;
+        this.customFluidRules = customFluidRules;
+        this.customNotificationRules = customNotificationRules;
         this.batteryGeneration = batteryGeneration;
         this.musicControl = musicControl;
         this.audioBridge = audioBridge;
         this.audioPreferPhone = audioPreferPhone;
         this.watchCard = watchCard;
+        this.watchAlerts = watchAlerts;
         this.hourlyCharts = hourlyCharts;
         this.autoSnoreOnSleep = autoSnoreOnSleep;
         this.anyPackage = anyPkg;
@@ -124,6 +145,18 @@ public class Config {
             }
         }
         return c;
+    }
+
+    /** Whether the target-side configuration was read successfully. */
+    public static boolean isConfigKnown() {
+        get();
+        return configKnown;
+    }
+
+    /** Human-readable source for diagnostics and the settings UI. */
+    public static String configSource() {
+        get();
+        return configSource;
     }
 
     public static boolean isAlarmSyncEnabled() {
@@ -165,20 +198,28 @@ public class Config {
     }
 
     private static Config load() {
-        boolean enabled = true, dnd = true, alarm = true, anyPkg = true, root = true,
+        // Fail closed until the UI has successfully written a target-side configuration.
+        // This avoids silently enabling hooks when the remote preferences channel or root
+        // file access is broken.
+        boolean enabled = false, dnd = false, alarm = false, anyPkg = false, root = false,
                 strict = true, dndAllProc = false;
-        boolean fluidSync = defaultAmapFluidSync();
-        boolean cameraSync = true, batteryReminder = true, musicControl = true,
-                audioBridge = true, audioPreferPhone = true, watchCard = true;
+        boolean fluidSync = false;
+        boolean cameraSync = false, batteryReminder = false, reminderSync = false, musicControl = false,
+                audioBridge = false, audioPreferPhone = false, watchCard = false, watchAlerts = false;
         boolean hourlyCharts = false;
         boolean autoSnoreOnSleep = false;
         String batteryGeneration = "0";
+        String customFluidRules = "";
+        String customNotificationRules = "";
+        String dndMode = "both";
         String mode = "auto", pkgs = DEFAULT_CLOCK_PKGS;
 
         // 目标 App 私有 prefs 文件(UI root 写入并 chown; hook 侧同 uid 直读)
+        boolean found = false;
         try {
             File f = new File(CFG_FILE);
             if (f.canRead()) {
+                found = true;
                 StringBuilder sb = new StringBuilder();
                 BufferedReader r = new BufferedReader(new FileReader(f));
                 String line;
@@ -189,15 +230,20 @@ public class Config {
                 String xml = sb.toString();
                 enabled = parseBool(xml, "enabled", enabled);
                 dnd = parseBool(xml, "dnd_sync", dnd);
+                dndMode = parseString(xml, DND_MODE_KEY, dndMode);
                 alarm = parseBool(xml, "alarm_sync", alarm);
                 fluidSync = readFluidSync(xml, fluidSync);
-                cameraSync = parseBool(xml, CAMERA_KEY, true);
-                batteryReminder = parseBool(xml, BATTERY_KEY, true);
+                cameraSync = parseBool(xml, CAMERA_KEY, false);
+                batteryReminder = parseBool(xml, BATTERY_KEY, false);
+                reminderSync = parseBool(xml, REMINDER_SYNC_KEY, false);
+                customFluidRules = parseString(xml, CUSTOM_FLUID_RULES_KEY, "");
+                customNotificationRules = parseString(xml, CUSTOM_NOTIFICATION_RULES_KEY, "");
                 batteryGeneration = parseString(xml, "battery_generation", "0");
-                musicControl = parseBool(xml, MUSIC_KEY, true);
-                audioBridge = parseBool(xml, AUDIO_BRIDGE_KEY, true);
-                audioPreferPhone = audioBridge && parseBool(xml, AUDIO_PREFER_PHONE_KEY, true);
-                watchCard = parseBool(xml, WATCH_CARD_KEY, true);
+                musicControl = parseBool(xml, MUSIC_KEY, false);
+                audioBridge = parseBool(xml, AUDIO_BRIDGE_KEY, false);
+                audioPreferPhone = audioBridge && parseBool(xml, AUDIO_PREFER_PHONE_KEY, false);
+                watchCard = parseBool(xml, WATCH_CARD_KEY, false);
+                watchAlerts = parseBool(xml, WATCH_ALERTS_KEY, false);
                 hourlyCharts = parseBool(xml, HOURLY_CHARTS_KEY, false);
                 autoSnoreOnSleep = parseBool(xml, AUTO_SNORE_KEY, false);
                 anyPkg = parseBool(xml, "any_package", anyPkg);
@@ -208,12 +254,23 @@ public class Config {
                 pkgs = parseString(xml, "clock_pkgs", pkgs);
             }
         } catch (Throwable ignored) {
+            found = false;
+        }
+        configKnown = found;
+        configSource = found ? "target_prefs" : "missing_or_unreadable";
+        try {
+            Diag.record("config_source", configSource);
+        } catch (Throwable ignored) {
         }
 
-        return new Config(enabled, dnd, alarm, anyPkg, root, strict, dndAllProc,
+        if (!"phone_to_watch".equals(dndMode) && !"watch_to_phone".equals(dndMode)) {
+            dndMode = "both";
+        }
+        return new Config(enabled, dnd, dndMode, alarm, anyPkg, root, strict, dndAllProc,
                 mode, parsePkgs(pkgs), fluidSync, cameraSync,
-                batteryReminder, musicControl, batteryGeneration, audioBridge, audioPreferPhone, watchCard,
-                hourlyCharts, autoSnoreOnSleep);
+                batteryReminder, reminderSync, customFluidRules, customNotificationRules,
+                musicControl, batteryGeneration, audioBridge, audioPreferPhone, watchCard,
+                watchAlerts, hourlyCharts, autoSnoreOnSleep);
     }
 
     static boolean readFluidSync(String xml, boolean amapDefault) {

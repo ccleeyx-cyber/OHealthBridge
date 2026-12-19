@@ -24,6 +24,7 @@ import dev.ohealth.bridge.fluid.AmapRouteSource;
 import dev.ohealth.bridge.fluid.BaiduTransitHook;
 import dev.ohealth.bridge.fluid.FluidGates;
 import dev.ohealth.bridge.util.Diag;
+import dev.ohealth.bridge.util.HookHealth;
 import dev.ohealth.bridge.watchcard.FindWatchDispatcher;
 import dev.ohealth.bridge.watchcard.HeytapBattery;
 import dev.ohealth.bridge.watchcard.MilinkWatchCard;
@@ -42,7 +43,7 @@ import io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam;
 public class HookEntry extends XposedModule {
 
     public static final String TARGET_PKG = "com.heytap.health";
-    public static final String MODULE_VERSION = "2.96.27";
+    public static final String MODULE_VERSION = "2.97.0";
     private static final String TAG = "OHealthBridge";
     private static boolean sNotified = false;
     private static boolean sInstalled = false;
@@ -85,7 +86,7 @@ public class HookEntry extends XposedModule {
                     new Xp.MethodHook() {
                         @Override protected Object after(XposedInterface.Chain chain, Object result) {
                             Context context = (Context) chain.getArg(0);
-                            // 读不到配置时 isEnabled 返回 true（fail-open）；
+                            // 读不到配置时 isEnabled 返回 false（fail-safe）；
                             // 同时把 module 显式传入，保证远端 prefs 一定能取到。
                             if (dev.ohealth.bridge.ui.CameraSettings.isEnabled(HookEntry.this, context)) {
                                 installCameraHooks(pkg, cl, appInfo);
@@ -200,22 +201,48 @@ public class HookEntry extends XposedModule {
                 sInstalled = true;
             }
 
-            hookAppAnchor();
+            HookHealth.run("anchor", new Runnable() {
+                @Override public void run() { hookAppAnchor(); }
+            });
             if (Config.get().musicControl) {
-                dev.ohealth.bridge.music.MusicControl.install(this, cl, appInfo);
+                HookHealth.run("music", new Runnable() {
+                    @Override public void run() {
+                        dev.ohealth.bridge.music.MusicControl.install(HookEntry.this, cl, appInfo);
+                    }
+                });
             }
             if (Config.get().audioBridge) {
-                OppoHealthAudioHooks.install(this, cl, appInfo);
+                HookHealth.run("audio", new Runnable() {
+                    @Override public void run() {
+                        OppoHealthAudioHooks.install(HookEntry.this, cl, appInfo);
+                    }
+                });
             }
             if (Config.get().watchCard) {
-                HeytapBattery.install(this, cl, appInfo, sProcessName);
-                FindWatchDispatcher.install(this, cl, appInfo, sProcessName);
+                HookHealth.run("watch_battery", new Runnable() {
+                    @Override public void run() {
+                        HeytapBattery.install(HookEntry.this, cl, appInfo, sProcessName);
+                    }
+                });
+                HookHealth.run("find_watch", new Runnable() {
+                    @Override public void run() {
+                        FindWatchDispatcher.install(HookEntry.this, cl, appInfo, sProcessName);
+                    }
+                });
             }
             if (Config.get().hourlyCharts && TARGET_PKG.equals(sProcessName)) {
-                dev.ohealth.bridge.chart.HourlyChartUnlock.install(this, cl, appInfo);
+                HookHealth.run("hourly_charts", new Runnable() {
+                    @Override public void run() {
+                        dev.ohealth.bridge.chart.HourlyChartUnlock.install(HookEntry.this, cl, appInfo);
+                    }
+                });
             }
             if (Config.get().autoSnoreOnSleep) {
-                dev.ohealth.bridge.sleep.AutoSnoreOnSleep.install(this, cl, sProcessName);
+                HookHealth.run("auto_snore", new Runnable() {
+                    @Override public void run() {
+                        dev.ohealth.bridge.sleep.AutoSnoreOnSleep.install(HookEntry.this, cl, sProcessName);
+                    }
+                });
             }
             Diag.record("audio_bridge_enabled", String.valueOf(Config.get().audioBridge));
             installUiGateHooks();
@@ -223,20 +250,34 @@ public class HookEntry extends XposedModule {
             // DoNotDisturbManager / DoNotDisturbRepository (见 hookAppAnchor / onAppReady)
             boolean hasAlarmSettingsPage = Targets.isNewGen()
                     && "xiaomi".equalsIgnoreCase(Build.MANUFACTURER);
-            if (hasAlarmSettingsPage || Config.isAlarmSyncEnabled()) {
-                installAlarmHooks();
+            if (hasAlarmSettingsPage || Config.isAlarmSyncEnabled() || Config.get().reminderSync) {
+                HookHealth.run("alarm", new Runnable() {
+                    @Override public void run() { installAlarmHooks(); }
+                });
             }
             if (hasAlarmSettingsPage && TARGET_PKG.equals(sProcessName)) {
-                AlarmSettingsPage.install();
+                HookHealth.run("alarm_settings", new Runnable() {
+                    @Override public void run() { AlarmSettingsPage.install(); }
+                });
             }
             if (Config.get().fluidSync) {
-                FluidGates.install(cl, this, isMainProcess());
+                HookHealth.run("fluid", new Runnable() {
+                    @Override public void run() {
+                        FluidGates.install(cl, HookEntry.this, isMainProcess());
+                    }
+                });
             }
             if ((TARGET_PKG + ":transport").equals(sProcessName)) {
                 Diag.record("fluid_sync_enabled", String.valueOf(Config.get().fluidSync));
-                AmapFluidBridge.install(cl, this, Config.get().fluidSync);
+                HookHealth.run("amap_transport", new Runnable() {
+                    @Override public void run() {
+                        AmapFluidBridge.install(cl, HookEntry.this, Config.get().fluidSync);
+                    }
+                });
             }
-            installInitHooks();
+            HookHealth.run("init", new Runnable() {
+                @Override public void run() { installInitHooks(); }
+            });
             Diag.record("module_state", "installed_all_hooks");
         } catch (Throwable t) {
             Xp.log(TAG, "installAll failed in phase " + phase, t);

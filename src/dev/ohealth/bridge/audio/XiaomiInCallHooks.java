@@ -481,9 +481,19 @@ public final class XiaomiInCallHooks {
                     if (intent == null) {
                         return;
                     }
+                    if (!isTrustedHealthSender(this, ctx)) {
+                        module.log(Log.WARN, AudioBridgeConstants.TAG,
+                                "Rejected audio control broadcast from untrusted UID");
+                        return;
+                    }
                     String syncedWatchMac = intent.getStringExtra(AudioBridgeConstants.EXTRA_WATCH_MAC);
                     if (!TextUtils.isEmpty(syncedWatchMac)) {
                         String trimmed = syncedWatchMac.trim();
+                        if (!isValidMac(trimmed)) {
+                            module.log(Log.WARN, AudioBridgeConstants.TAG,
+                                    "Rejected invalid watch MAC from OPPO Health");
+                            return;
+                        }
                         if (!trimmed.equalsIgnoreCase(sWatchMac)) {
                             sWatchMac = trimmed;
                             try {
@@ -510,6 +520,12 @@ public final class XiaomiInCallHooks {
                                 AudioBridgeConstants.EXTRA_AUDIO_ROUTE, CallAudioState.ROUTE_EARPIECE);
                         final String mac = intent.getStringExtra(AudioBridgeConstants.EXTRA_MAC_ADDRESS);
                         final int silentState = intent.getIntExtra(AudioBridgeConstants.EXTRA_SILENT_STATE, 0);
+                        if (!isAllowedRoute(route) || (silentState != 0 && silentState != 1)
+                                || (!TextUtils.isEmpty(mac) && !isValidMac(mac.trim()))) {
+                            module.log(Log.WARN, AudioBridgeConstants.TAG,
+                                    "Rejected invalid audio control parameters");
+                            return;
+                        }
                         sMainHandler.post(new Runnable() {
                             @Override
                             public void run() {
@@ -528,6 +544,41 @@ public final class XiaomiInCallHooks {
             sReceiverRegistered = true;
             module.log(Log.INFO, AudioBridgeConstants.TAG, "Registered Xiaomi InCallUI audio control receiver");
         }
+    }
+
+    /**
+     * On Android 14+, dynamic receivers can inspect the actual sender UID. Older Android
+     * releases do not expose that value, so the explicit package routing remains the
+     * compatibility fallback and all command parameters are still validated below.
+     */
+    private static boolean isTrustedHealthSender(BroadcastReceiver receiver, Context context) {
+        if (receiver == null || context == null || Build.VERSION.SDK_INT < 34) {
+            return true;
+        }
+        try {
+            Method method = BroadcastReceiver.class.getMethod("getSentFromUid");
+            Object value = method.invoke(receiver);
+            if (!(value instanceof Integer) || ((Integer) value) < 0) {
+                return false;
+            }
+            int expected = context.getPackageManager()
+                    .getApplicationInfo(AudioBridgeConstants.PKG_OPPO_HEALTH, 0).uid;
+            return ((Integer) value) == expected;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isAllowedRoute(int route) {
+        return route == CallAudioState.ROUTE_EARPIECE
+                || route == CallAudioState.ROUTE_SPEAKER
+                || route == CallAudioState.ROUTE_BLUETOOTH
+                || route == CallAudioState.ROUTE_WIRED_HEADSET
+                || route == CallAudioState.ROUTE_STREAMING;
+    }
+
+    private static boolean isValidMac(String mac) {
+        return mac != null && mac.matches("(?i)^[0-9a-f]{2}(:[0-9a-f]{2}){5}$");
     }
 
     private static void sendAudioStateToHealth(

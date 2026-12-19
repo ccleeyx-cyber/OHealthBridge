@@ -1,13 +1,37 @@
-﻿param([string]$SigningKeystore = (Join-Path $PSScriptRoot 'debug.keystore'))
+﻿param(
+    [string]$SigningKeystore = $env:OHEALTH_KEYSTORE,
+    [string]$SigningAlias = $env:OHEALTH_KEY_ALIAS
+)
 
-$ErrorActionPreference = 'Continue'
+$ErrorActionPreference = 'Stop'
 $ROOT = $PSScriptRoot
 $SDK = $env:ANDROID_HOME
 if (-not $SDK) { $SDK = Join-Path (Split-Path $ROOT) 'analysis\tools\android-sdk' }
 $BT = Join-Path $SDK 'build-tools\36.0.0'
 $AJ = Join-Path $SDK 'platforms\android-34\android.jar'
 $BUILD = Join-Path $ROOT 'build'
-$OUT = Join-Path $ROOT 'OHealthBridge-v2.96.27.apk'
+$OUT = Join-Path $ROOT 'OHealthBridge-v2.97.0.apk'
+$SigningStorePass = $env:OHEALTH_KS_PASS
+$SigningKeyPass = if ($env:OHEALTH_KEY_PASS) { $env:OHEALTH_KEY_PASS } else { $SigningStorePass }
+if (-not $SigningKeystore -or -not $SigningAlias -or -not $SigningStorePass) {
+    throw 'Set OHEALTH_KEYSTORE, OHEALTH_KEY_ALIAS and OHEALTH_KS_PASS (and optionally OHEALTH_KEY_PASS); debug signing is disabled.'
+}
+$trustedCert = $env:OHEALTH_RELEASE_CERT_SHA256
+$trustedApk = $env:OHEALTH_RELEASE_APK
+if (-not $trustedCert -and $trustedApk) {
+    if (-not (Test-Path $trustedApk)) { throw "Trusted Release APK not found: $trustedApk" }
+    $verifyText = (& java -cp "$BT\lib\apksigner.jar" com.android.apksigner.ApkSignerTool verify --print-certs $trustedApk 2>&1 | Out-String)
+    $match = [regex]::Match($verifyText, 'certificate SHA-256 digest:\s*([0-9A-Fa-f:]+)')
+    if (-not $match.Success) { throw 'Cannot read trusted Release APK certificate.' }
+    $trustedCert = $match.Groups[1].Value
+}
+if (-not $trustedCert) { throw 'Set OHEALTH_RELEASE_CERT_SHA256 or OHEALTH_RELEASE_APK.' }
+$trustedCert = ($trustedCert -replace '[:\s]', '').ToLowerInvariant()
+$keyText = (& keytool -list -v -keystore $SigningKeystore -alias $SigningAlias -storepass $SigningStorePass -keypass $SigningKeyPass 2>&1 | Out-String)
+$keyMatch = [regex]::Match($keyText, 'SHA256:\s*([0-9A-Fa-f:]+)')
+if (-not $keyMatch.Success) { throw 'Cannot read signing keystore certificate.' }
+$keyCert = ($keyMatch.Groups[1].Value -replace '[:\s]', '').ToLowerInvariant()
+if ($keyCert -ne $trustedCert) { throw 'Signing keystore certificate differs from trusted Release.' }
 $KotlinLib = $env:KOTLIN_LIB
 if (-not $KotlinLib) {
     $compiler = Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists" -Filter 'kotlin-compiler-embeddable-1.9.23.jar' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -106,7 +130,17 @@ foreach ($abi in @('arm64-v8a','armeabi-v7a','x86','x86_64')) {
 & "$BT\zipalign.exe" -f 4 "$BUILD\unsigned\base.apk" "$BUILD\unsigned\aligned.apk" | Out-Null
 Write-Output "5 zipalign=$LASTEXITCODE"
 if (Test-Path $OUT) { Remove-Item -Force $OUT }
-java -cp "$BT\lib\apksigner.jar" com.android.apksigner.ApkSignerTool sign --ks $SigningKeystore --ks-pass pass:android --ks-key-alias androiddebugkey --out $OUT "$BUILD\unsigned\aligned.apk" > "$BUILD\log6.txt" 2>&1
+$env:OHB_STORE_PASS = $SigningStorePass
+$env:OHB_KEY_PASS = $SigningKeyPass
+java -cp "$BT\lib\apksigner.jar" com.android.apksigner.ApkSignerTool sign --ks $SigningKeystore --ks-pass env:OHB_STORE_PASS --key-pass env:OHB_KEY_PASS --ks-key-alias $SigningAlias --out $OUT "$BUILD\unsigned\aligned.apk" > "$BUILD\log6.txt" 2>&1
+$env:OHB_STORE_PASS = $null
+$env:OHB_KEY_PASS = $null
 Write-Output "6 sign=$LASTEXITCODE"
-java -cp "$BT\lib\apksigner.jar" com.android.apksigner.ApkSignerTool verify $OUT 2>&1 | Select-Object -First 2
+$actualText = (& java -cp "$BT\lib\apksigner.jar" com.android.apksigner.ApkSignerTool verify --print-certs $OUT 2>&1 | Out-String)
+if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }
+$actualMatch = [regex]::Match($actualText, 'certificate SHA-256 digest:\s*([0-9A-Fa-f:]+)')
+if (-not $actualMatch.Success) { throw 'Cannot read final APK certificate.' }
+$actualCert = ($actualMatch.Groups[1].Value -replace '[:\s]', '').ToLowerInvariant()
+if ($actualCert -ne $trustedCert) { throw 'Final APK certificate differs from trusted Release.' }
+Write-Output "certificate=$actualCert"
 Get-Item $OUT | Select-Object Name, Length

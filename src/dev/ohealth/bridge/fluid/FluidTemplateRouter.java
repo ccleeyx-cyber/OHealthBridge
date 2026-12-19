@@ -113,6 +113,11 @@ final class FluidTemplateRouter {
         return route(pkg, title, body, appIcon, notifIcon, null);
     }
 
+    static FluidTemplateSpec customCommon(String pkg, String title, String body, byte[] appIcon) {
+        return buildCommonFallback(pkg == null ? "" : pkg,
+                title == null ? "" : title, body == null ? "" : body, appIcon);
+    }
+
     static FluidTemplateSpec route(String pkg, String title, String body,
                                    byte[] appIcon, byte[] notifIcon,
                                    HyperOsFocusParser.FocusData focus) {

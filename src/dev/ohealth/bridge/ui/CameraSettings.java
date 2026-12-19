@@ -19,7 +19,7 @@ import io.github.libxposed.api.XposedModule;
  * 取值优先级：
  *   1. Xposed 框架的远端 SharedPreferences（getRemotePreferences，hooked 进程内只读）；
  *   2. 仅当远端机制整体不可用时，才回退到旧的 ContentProvider；
- *   3. 都拿不到就按“启用”处理（fail-open）。
+ *   3. 都拿不到就按“关闭”处理（fail-safe）。
  *
  * 两个容易踩的点：
  *
@@ -27,8 +27,7 @@ import io.github.libxposed.api.XposedModule;
  *   此时直接取默认值即可；如果继续去问 ContentProvider，就会在相机进程里反复刷
  *   `Unknown authority`（目标进程因包可见性限制看不到模块的 Provider）。
  *
- * - 读取失败绝不能当成 false。早期实现用 Boolean.TRUE.equals(...)，读不到即视为关闭，
- *   导致相机 hook 完全不安装、拍照助手整体失效。相机默认开启，读不到就应放行。
+ * - 读取失败按关闭处理，避免配置通道异常时意外开放相机、流体云或通话控制。
  */
 public final class CameraSettings {
     public static final String PREFS = "applied_camera_settings";
@@ -58,35 +57,34 @@ public final class CameraSettings {
     public static boolean isEnabled(XposedModule module, Context context) {
         attach(module);
         Boolean value = read(context, "enabled");
-        // fail-open：未知即启用
-        return value == null || value;
+        return Boolean.TRUE.equals(value);
     }
 
     public static boolean isEnabled(Context context) {
         Boolean value = read(context, "enabled");
-        return value == null || value;
+        return Boolean.TRUE.equals(value);
     }
 
     public static boolean isFluidEnabled(XposedModule module, Context context) {
         attach(module);
         Boolean value = read(context, "fluid_enabled");
-        return value == null || value;
+        return Boolean.TRUE.equals(value);
     }
 
     public static boolean isFluidEnabled(Context context) {
         Boolean value = read(context, "fluid_enabled");
-        return value == null || value;
+        return Boolean.TRUE.equals(value);
     }
 
     public static boolean isAudioBridgeEnabled(XposedModule module, Context context) {
         attach(module);
         Boolean value = read(context, "audio_bridge_enabled");
-        return value == null || value;
+        return Boolean.TRUE.equals(value);
     }
 
     public static boolean isAudioBridgeEnabled(Context context) {
         Boolean value = read(context, "audio_bridge_enabled");
-        return value == null || value;
+        return Boolean.TRUE.equals(value);
     }
 
     public static boolean isAudioPreferPhoneEnabled(XposedModule module, Context context) {
@@ -94,7 +92,7 @@ public final class CameraSettings {
             return false;
         }
         Boolean value = read(context, "audio_prefer_phone_enabled");
-        return value == null || value;
+        return Boolean.TRUE.equals(value);
     }
 
     public static boolean isAudioPreferPhoneEnabled(Context context) {
@@ -164,7 +162,7 @@ public final class CameraSettings {
             if (!prefs.contains(key)) {
                 return new RemoteProbe(true, null);
             }
-            return new RemoteProbe(true, prefs.getBoolean(key, true));
+            return new RemoteProbe(true, prefs.getBoolean(key, false));
         } catch (UnsupportedOperationException e) {
             // 嵌入式框架不支持远端存储
             logRemoteUnavailable("embedded framework: " + e);
@@ -193,7 +191,7 @@ public final class CameraSettings {
             if (result == null || !result.containsKey(key)) {
                 return null;
             }
-            return result.getBoolean(key, true);
+            return result.getBoolean(key, false);
         } catch (Throwable e) {
             // 目标进程通常因包可见性限制看不到模块的 Provider，会抛
             // IllegalArgumentException: Unknown authority ...

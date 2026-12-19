@@ -146,6 +146,9 @@ public final class HeytapBattery {
         WatchState.BatterySnapshot snap = WatchState.readBatterySnapshot(WatchState.context());
         long now = System.currentTimeMillis();
         if (current != null) {
+            if (dev.ohealth.bridge.Config.get().watchAlerts) {
+                WatchAlert.onHeartbeat(WatchState.context(), snap, true);
+            }
             // 快照缺失、切表或读取失败不代表蓝牙断开。
             if (!WatchPolicy.canRenew(current, snap.mac, snap.percent, snap.ts, now)) return;
             long age = now - snap.ts;
@@ -155,6 +158,9 @@ public final class HeytapBattery {
             }
             sOnlineMac = current;
         } else {
+            if (dev.ohealth.bridge.Config.get().watchAlerts) {
+                WatchAlert.onHeartbeat(WatchState.context(), snap, false);
+            }
             sOnlineMac = null;
             if (snap.ts > 0L) {
                 WatchState.markOffline(snap);
