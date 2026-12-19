@@ -7,7 +7,7 @@ PLATFORM="$ANDROID_PLATFORM"
 BT_VERSION="$ANDROID_BUILD_TOOLS"
 AJAR="$SDK/platforms/$PLATFORM/android.jar"
 BT="$SDK/build-tools/$BT_VERSION"
-[[ -f "$AJAR" && -x "$BT/aapt" && -f "$BT/lib/d8.jar" ]] || { echo "Android SDK platform/build-tools are missing" >&2; exit 1; }
+[[ -f "$AJAR" && -x "$BT/aapt" && -x "$BT/aidl" && -f "$BT/lib/d8.jar" ]] || { echo "Android SDK platform/build-tools are missing" >&2; exit 1; }
 [[ -n "$KOTLIN_HOME" && -f "$KOTLIN_HOME/lib/kotlin-compiler.jar" ]] || { echo "KOTLIN_HOME is required" >&2; exit 1; }
 
 BUILD="$ROOT/build-ci"
@@ -39,7 +39,7 @@ find "$ROOT/apistub" -name '*.java' > "$BUILD/api_sources.txt"
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$AJAR" -d "$BUILD/apistub" @"$BUILD/api_sources.txt"
 
 while IFS= read -r aidl_file; do
-    aidl "$aidl_file" -p "$SDK/platforms/$PLATFORM/framework.aidl" -I "$ROOT/camera/aidl" -o "$BUILD/aidl"
+    "$BT/aidl" "$aidl_file" -p "$SDK/platforms/$PLATFORM/framework.aidl" -I "$ROOT/camera/aidl" -o "$BUILD/aidl"
 done < <(find "$ROOT/camera/aidl" -name '*.aidl')
 find "$BUILD/aidl" -name '*.java' > "$BUILD/aidl_sources.txt"
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$AJAR" -d "$BUILD/obj" @"$BUILD/aidl_sources.txt"
