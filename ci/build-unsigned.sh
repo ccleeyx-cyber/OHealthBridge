@@ -57,7 +57,7 @@ java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib "
 (cd "$BUILD/dex" && "$BT/aapt" add "$BUILD/unsigned/base.apk" classes.dex)
 mkdir -p "$BUILD/meta/META-INF/xposed"
 cp "$ROOT/META-INF/xposed/java_init.list" "$ROOT/META-INF/xposed/module.prop" "$ROOT/META-INF/xposed/scope.list" "$BUILD/meta/META-INF/xposed/"
-cp "$ROOT/META-INF/OHealthFluidUnlock-LICENSE.txt" "$ROOT/META-INF/DexKit-LICENSE.txt" "$ROOT/META-INF/FlatBuffers-LICENSE.txt" "$ROOT/META-INF/libxposed-service-LICENSE.txt" "$BUILD/meta/"
+cp "$ROOT/META-INF/OHealthFluidUnlock-LICENSE.txt" "$ROOT/META-INF/DexKit-LICENSE.txt" "$ROOT/META-INF/FlatBuffers-LICENSE.txt" "$ROOT/META-INF/libxposed-service-LICENSE.txt" "$BUILD/meta/META-INF/"
 (cd "$BUILD/meta" && "$BT/aapt" add "$BUILD/unsigned/base.apk" META-INF/xposed/java_init.list META-INF/xposed/module.prop META-INF/xposed/scope.list META-INF/OHealthFluidUnlock-LICENSE.txt META-INF/DexKit-LICENSE.txt META-INF/FlatBuffers-LICENSE.txt META-INF/libxposed-service-LICENSE.txt)
 for abi in arm64-v8a armeabi-v7a x86 x86_64; do
     mkdir -p "$BUILD/native/lib/$abi"
